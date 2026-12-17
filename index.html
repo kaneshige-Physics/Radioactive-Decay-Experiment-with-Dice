@@ -2,573 +2,1344 @@
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>サイコロを用いた放射性崩壊モデル実験</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>サイコロ崩壊実験シミュレーター</title>
+    <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- KaTeX -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
-    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
     <style>
         :root {
-            --dice-size: 30px;
-            --dice-font: 16px;
-            --dice-gap: 3px;
+            --dice-cols: 12;
+            --dice-size: 32px;
+            --dice-font: 15px;
+            --dice-gap: 4px;
+            --bg-dark: #1e293b;
+            --panel-bg: #ffffff;
+            --felt-light: #2e7d32;
+            --felt-dark: #1b5e20;
+            --radius: 12px;
         }
 
-        /* 画面全体のスクロールを無効化し、中央配置 */
-        body, html {
-            margin: 0; padding: 0;
-            width: 100%; height: 100%;
-            background-color: #1a252f; /* 外側の余白は少し暗く */
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100vh;
+            height: 100dvh;
             overflow: hidden;
+            background-color: var(--bg-dark);
+            color: #1e293b;
+            font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Helvetica Neue", Arial, sans-serif;
+            touch-action: manipulation;
+        }
+
+        /* iPadOS Safari のセーフエリアを考慮した全体ラッパー */
+        #app-shell {
+            width: 100%;
+            height: 100%;
+            padding:
+                max(8px, env(safe-area-inset-top))
+                max(10px, env(safe-area-inset-right))
+                max(8px, env(safe-area-inset-bottom))
+                max(10px, env(safe-area-inset-left));
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            overflow: hidden;
+        }
+
+        /* =========================================================
+           上部エリア：深い緑マット調のサイコロ実験トレイ（約46%）
+           ========================================================= */
+        #top-panel {
+            flex: 0 0 46%;
+            min-height: 0;
+            background-color: var(--felt-light);
+            background-image: radial-gradient(circle at 50% 45%, #388e3c 0%, var(--felt-dark) 100%);
+            border-radius: var(--radius);
+            padding: 10px 14px;
+            box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.45), 0 4px 12px rgba(0, 0, 0, 0.3);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        #header-row {
+            flex: 0 0 auto;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            padding-bottom: 8px;
+            margin-bottom: 8px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.28);
+            color: #ffffff;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+        }
+
+        .app-title {
+            font-size: 1.05rem;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+            white-space: nowrap;
+        }
+
+        /* モード切替セグメント（ヘッダー配置） */
+        .mode-selector {
+            display: inline-flex;
+            gap: 4px;
+            background: rgba(0, 0, 0, 0.28);
+            padding: 4px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .mode-btn {
+            min-height: 36px;
+            padding: 6px 12px;
+            font-size: 14px;
+            font-weight: 700;
+            border: none;
+            border-radius: 7px;
+            background: transparent;
+            color: rgba(255, 255, 255, 0.85);
+            cursor: pointer;
+            transition: background-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+            touch-action: manipulation;
+        }
+
+        .mode-btn:active {
+            transform: scale(0.96);
+        }
+
+        .mode-btn.active {
+            background: #ffffff;
+            color: #1b5e20;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.25);
+        }
+
+        .header-stats {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 0.98rem;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .stat-pill {
+            background: rgba(0, 0, 0, 0.28);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            padding: 5px 12px;
+            border-radius: 999px;
+        }
+
+        #diceContainer {
+            flex: 1;
+            min-height: 0;
+            display: grid;
+            grid-template-columns: repeat(var(--dice-cols), var(--dice-size));
+            gap: var(--dice-gap);
+            justify-content: center;
+            align-content: center;
+            overflow: hidden;
+            padding: 4px;
+        }
+
+        /* =========================================================
+           サイコロ共通 & 4種類のモードデザイン
+           ========================================================= */
+        .dice {
+            width: var(--dice-size);
+            height: var(--dice-size);
+            font-size: var(--dice-font);
             display: flex;
             justify-content: center;
             align-items: center;
-            font-family: "Helvetica Neue", Arial, sans-serif;
+            font-weight: 800;
+            position: relative;
+            transition: transform 0.14s ease, opacity 0.22s ease, filter 0.14s ease;
+            will-change: transform, opacity;
         }
 
-        /* PCサイズ(1024x768)で固定されたシミュレーション画面 */
-        #app-wrapper {
-            width: 1024px;
-            height: 768px;
-            background-color: #2c3e50;
+        /* --- 6面ダイス（D6）：白い立体キューブ + CSSドット --- */
+        .dice.mode-6 {
+            border-radius: 22%;
+            color: #64748b;
+            background-color: #f8f8f5;
+            background-image: linear-gradient(145deg, #ffffff 0%, #f1f1ec 65%, #d6d6ce 100%);
+            border: 1px solid rgba(0, 0, 0, 0.16);
+            box-shadow:
+                inset 1.5px 1.5px 2px rgba(255, 255, 255, 0.95),
+                inset -1.5px -1.5px 2.5px rgba(0, 0, 0, 0.18),
+                1px 2px 3px rgba(0, 0, 0, 0.35);
+        }
+
+        .dice.mode-6[data-val="1"] {
+            background-image:
+                radial-gradient(circle at 50% 50%, #e53935 16%, #b71c1c 19%, transparent 21%),
+                linear-gradient(145deg, #ffffff 0%, #f1f1ec 65%, #d6d6ce 100%);
+        }
+        .dice.mode-6[data-val="2"] {
+            background-image:
+                radial-gradient(circle at 27% 27%, #1e293b 9%, transparent 11%),
+                radial-gradient(circle at 73% 73%, #1e293b 9%, transparent 11%),
+                linear-gradient(145deg, #ffffff 0%, #f1f1ec 65%, #d6d6ce 100%);
+        }
+        .dice.mode-6[data-val="3"] {
+            background-image:
+                radial-gradient(circle at 26% 26%, #1e293b 8.5%, transparent 10.5%),
+                radial-gradient(circle at 50% 50%, #1e293b 8.5%, transparent 10.5%),
+                radial-gradient(circle at 74% 74%, #1e293b 8.5%, transparent 10.5%),
+                linear-gradient(145deg, #ffffff 0%, #f1f1ec 65%, #d6d6ce 100%);
+        }
+        .dice.mode-6[data-val="4"] {
+            background-image:
+                radial-gradient(circle at 27% 27%, #1e293b 9%, transparent 11%),
+                radial-gradient(circle at 73% 27%, #1e293b 9%, transparent 11%),
+                radial-gradient(circle at 27% 73%, #1e293b 9%, transparent 11%),
+                radial-gradient(circle at 73% 73%, #1e293b 9%, transparent 11%),
+                linear-gradient(145deg, #ffffff 0%, #f1f1ec 65%, #d6d6ce 100%);
+        }
+        .dice.mode-6[data-val="5"] {
+            background-image:
+                radial-gradient(circle at 26% 26%, #1e293b 8.5%, transparent 10.5%),
+                radial-gradient(circle at 74% 26%, #1e293b 8.5%, transparent 10.5%),
+                radial-gradient(circle at 50% 50%, #1e293b 8.5%, transparent 10.5%),
+                radial-gradient(circle at 26% 74%, #1e293b 8.5%, transparent 10.5%),
+                radial-gradient(circle at 74% 74%, #1e293b 8.5%, transparent 10.5%),
+                linear-gradient(145deg, #ffffff 0%, #f1f1ec 65%, #d6d6ce 100%);
+        }
+        .dice.mode-6[data-val="6"] {
+            background-image:
+                radial-gradient(circle at 27% 23%, #1e293b 8.5%, transparent 10.5%),
+                radial-gradient(circle at 73% 23%, #1e293b 8.5%, transparent 10.5%),
+                radial-gradient(circle at 27% 50%, #1e293b 8.5%, transparent 10.5%),
+                radial-gradient(circle at 73% 50%, #1e293b 8.5%, transparent 10.5%),
+                radial-gradient(circle at 27% 77%, #1e293b 8.5%, transparent 10.5%),
+                radial-gradient(circle at 73% 77%, #1e293b 8.5%, transparent 10.5%),
+                linear-gradient(145deg, #ffffff 0%, #f1f1ec 65%, #d6d6ce 100%);
+        }
+
+        /* --- 8面ダイス（D8）：インディゴブルーのダイヤ型SVG --- */
+        .dice.mode-8 {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='g8' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%235c6bc0'/%3E%3Cstop offset='55%25' stop-color='%233949ab'/%3E%3Cstop offset='100%25' stop-color='%231a237e'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpolygon points='50,4 96,50 50,96 4,50' fill='url(%23g8)' stroke='%23c5cae9' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E");
+            background-size: 100% 100%;
+            background-repeat: no-repeat;
+            color: #ffffff;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+            font-size: calc(var(--dice-font) * 0.86);
+            filter: drop-shadow(1px 2px 2px rgba(0, 0, 0, 0.4));
+        }
+
+        /* --- 12面ダイス（D12）：アンバーゴールドの正六角形SVG --- */
+        .dice.mode-12 {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='g12' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%23ffd54f'/%3E%3Cstop offset='55%25' stop-color='%23fb8c00'/%3E%3Cstop offset='100%25' stop-color='%23e65100'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpolygon points='50,4 90,27 90,73 50,96 10,73 10,27' fill='url(%23g12)' stroke='%23fff8e1' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E");
+            background-size: 100% 100%;
+            background-repeat: no-repeat;
+            color: #ffffff;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+            font-size: calc(var(--dice-font) * 0.82);
+            filter: drop-shadow(1px 2px 2px rgba(0, 0, 0, 0.4));
+        }
+
+        /* --- 100面ダイス（D100）：ティール／エメラルド系立体球体 --- */
+        .dice.mode-100 {
+            border-radius: 50%;
+            background: radial-gradient(circle at 32% 28%, #b2dfdb 0%, #26a69a 42%, #00796b 78%, #004d40 100%);
+            color: #ffffff;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+            font-size: calc(var(--dice-font) * 0.68);
+            border: 1.5px solid rgba(255, 255, 255, 0.5);
+            box-shadow:
+                inset -2px -2px 4px rgba(0, 0, 0, 0.28),
+                1px 2px 3px rgba(0, 0, 0, 0.42);
+        }
+
+        /* 振っている間の揺れアニメーション */
+        @keyframes diceShake {
+            0%   { transform: rotate(-9deg) scale(0.94); }
+            50%  { transform: rotate(9deg) scale(1.04); }
+            100% { transform: rotate(-9deg) scale(0.94); }
+        }
+        .dice.rolling {
+            animation: diceShake 0.14s infinite ease-in-out;
+        }
+
+        /* 崩壊対象（「1」が出たサイコロ）の強調表示 */
+        .dice.mode-6.is-one {
+            background-image:
+                radial-gradient(circle at 50% 50%, #e53935 17%, #b71c1c 20%, transparent 22%),
+                linear-gradient(145deg, #fff5f5 0%, #ffd6d6 100%);
+            border: 2px solid #ff5252;
+            transform: scale(1.12);
+            z-index: 10;
+            box-shadow: 0 0 10px rgba(255, 82, 82, 0.95), 1px 3px 5px rgba(0, 0, 0, 0.45);
+        }
+
+        .dice.mode-8.is-one {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='g8r' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%23ff8a80'/%3E%3Cstop offset='55%25' stop-color='%23e53935'/%3E%3Cstop offset='100%25' stop-color='%23b71c1c'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpolygon points='50,4 96,50 50,96 4,50' fill='url(%23g8r)' stroke='%23ffcdd2' stroke-width='5' stroke-linejoin='round'/%3E%3C/svg%3E");
+            transform: scale(1.14);
+            z-index: 10;
+            filter: drop-shadow(0 0 7px rgba(255, 82, 82, 0.95));
+        }
+
+        .dice.mode-12.is-one {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='g12r' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%23ff8a80'/%3E%3Cstop offset='55%25' stop-color='%23e53935'/%3E%3Cstop offset='100%25' stop-color='%23b71c1c'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpolygon points='50,4 90,27 90,73 50,96 10,73 10,27' fill='url(%23g12r)' stroke='%23ffcdd2' stroke-width='5' stroke-linejoin='round'/%3E%3C/svg%3E");
+            transform: scale(1.14);
+            z-index: 10;
+            filter: drop-shadow(0 0 7px rgba(255, 82, 82, 0.95));
+        }
+
+        .dice.mode-100.is-one {
+            background: radial-gradient(circle at 32% 28%, #ffcdd2 0%, #ef5350 45%, #b71c1c 100%);
+            border: 2px solid #ff8a80;
+            transform: scale(1.14);
+            z-index: 10;
+            box-shadow: 0 0 10px rgba(255, 82, 82, 0.95), 1px 2px 4px rgba(0, 0, 0, 0.45);
+        }
+
+        /* 崩壊済み（配置は維持して消去） */
+        .dice.decayed {
+            opacity: 0;
+            transform: scale(0.45);
+            pointer-events: none;
+        }
+
+        /* =========================================================
+           下部エリア：iPad横向きは左右2分割（約54%）
+           ========================================================= */
+        #bottom-container {
+            flex: 1 1 54%;
+            min-height: 0;
+            display: flex;
+            gap: 10px;
+            overflow: hidden;
+        }
+
+        /* 左側：操作パネル（iPad横向き固定幅375px） */
+        #controls-panel {
+            flex: 0 0 375px;
+            background-color: var(--panel-bg);
+            border-radius: var(--radius);
+            padding: 12px;
             display: flex;
             flex-direction: column;
-            transform-origin: center center;
-            box-shadow: 0 0 30px rgba(0,0,0,0.8);
-            position: relative;
-            overflow: hidden;
+            gap: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
         }
 
-        /* 上部エリア */
-        #top-panel {
-            flex: 6;
-            background-color: #ecf0f1; margin: 10px;
-            border-radius: 8px; padding: 10px;
-            overflow: hidden; 
-            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
-            display: flex; flex-direction: column;
-            position: relative;
-        }
-        
-        #header-row {
-            flex: 0 0 auto;
-            margin-bottom: 5px;
-            border-bottom: 2px solid #bdc3c7;
-            padding-bottom: 5px;
-        }
-        h2 { margin: 0; font-size: 1.2rem; color: #34495e; }
-
-        /* サイコロコンテナ */
-        #diceContainer { 
-            flex: 1; 
-            display: flex; 
-            flex-wrap: wrap; 
-            gap: var(--dice-gap); 
-            justify-content: center; 
-            align-content: flex-start;
-            overflow: hidden;
-            padding: 2px;
-        }
-
-        .dice {
-            width: var(--dice-size); 
-            height: var(--dice-size);
-            font-size: var(--dice-font);
-            
-            background-color: white; border: 1px solid #bdc3c7; border-radius: 15%;
-            display: flex; justify-content: center; align-items: center;
-            font-weight: bold; color: #2c3e50;
-            box-shadow: 1px 1px 2px rgba(0,0,0,0.1); user-select: none;
-            transition: transform 0.1s;
-            box-sizing: border-box;
-        }
-        .dice.is-one { background-color: #e74c3c; color: white; border-color: #c0392b; transform: scale(1.1); z-index: 10; box-shadow: 0 0 8px rgba(231, 76, 60, 0.6); }
-        .dice.decayed { opacity: 0; pointer-events: none; }
-
-        /* 下部エリア */
-        #bottom-container { flex: 4; display: flex; gap: 10px; padding: 0 10px 10px 10px; }
-        
-        #controls-panel {
-            flex: 1; background-color: #fff; border-radius: 8px; padding: 15px;
-            display: flex; flex-direction: column; justify-content: center; gap: 8px;
-            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
-        }
-
+        /* 右側：広々としたグラフエリア */
         #graph-panel {
-            flex: 1; background-color: #fff; border-radius: 8px; padding: 10px;
-            position: relative; box-shadow: 0 4px 10px rgba(0,0,0,0.2);
-            display: flex; flex-direction: column;
+            flex: 1;
+            min-width: 0;
+            min-height: 0;
+            background-color: var(--panel-bg);
+            border-radius: var(--radius);
+            padding: 10px 12px;
+            position: relative;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+            display: flex;
+            flex-direction: column;
         }
-        #chartWrapper { flex: 1; position: relative; width: 100%; height: 100%; }
 
-        /* UI要素 */
-        .input-row { display: flex; gap: 5px; align-items: center; background: #f0f2f5; padding: 6px; border-radius: 6px; }
-        .input-row label { font-weight: bold; font-size: 13px; white-space: nowrap; }
-        input[type="number"] { padding: 4px; flex: 1; font-size: 16px; text-align: center; border: 2px solid #ddd; border-radius: 4px; min-width: 0; }
-        
-        .status-text { font-size: 13px; color: #7f8c8d; text-align: center; min-height: 1.5em; font-weight: bold; margin-top: auto; }
-
-        button {
-            padding: 8px; font-size: 14px; font-weight: bold; border: none; border-radius: 6px; cursor: pointer;
-            color: white; box-shadow: 0 3px 0 rgba(0,0,0,0.1); width: 100%; transition: 0.1s;
+        #chartWrapper {
+            flex: 1;
+            position: relative;
+            width: 100%;
+            height: 100%;
+            min-height: 0;
         }
-        button:active { transform: translateY(2px); box-shadow: none; }
-        button:disabled { background-color: #95a5a6; cursor: not-allowed; transform: none; box-shadow: none; opacity: 0.7; }
-        
-        .btn-row { display: flex; gap: 5px; }
 
-        #btnChange { background-color: #e67e22; width: auto; padding: 4px 12px; }
-        #btnReset { background-color: #34495e; }
-        #btnRoll { background-color: #3498db; flex: 1; }
-        #btnRemove { background-color: #e74c3c; flex: 1; }
-        #btnAuto10 { background-color: #27ae60; }
-        #btnFinish { background-color: #e67e22; margin-top: 5px; }
-        #btnFit { background-color: #8e44ad; margin-top: 5px; display: none; }
+        /* --- 操作パネル内のUIパーツ（iPadタッチ最適化：最低高さ44px〜48px） --- */
+        .input-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: #f1f5f9;
+            padding: 6px 8px;
+            border-radius: 10px;
+        }
 
+        .input-row label {
+            font-weight: 700;
+            font-size: 15px;
+            color: #334155;
+            white-space: nowrap;
+        }
+
+        input[type="number"] {
+            flex: 1;
+            min-width: 0;
+            min-height: 44px;
+            padding: 6px 10px;
+            font-size: 16px;
+            font-weight: 700;
+            text-align: center;
+            color: #0f172a;
+            background: #ffffff;
+            border: 2px solid #cbd5e1;
+            border-radius: 8px;
+            user-select: text;
+            -webkit-user-select: text;
+        }
+
+        input[type="number"]:focus {
+            outline: none;
+            border-color: #2563eb;
+        }
+
+        .btn-row {
+            display: flex;
+            gap: 8px;
+        }
+
+        button.action-btn {
+            min-height: 46px;
+            padding: 10px 12px;
+            font-size: 15px;
+            font-weight: 700;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            color: #ffffff;
+            width: 100%;
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.16);
+            transition: transform 0.08s ease, opacity 0.15s ease, background-color 0.15s ease;
+            touch-action: manipulation;
+        }
+
+        button.action-btn:active:not(:disabled) {
+            transform: translateY(2px);
+            box-shadow: none;
+        }
+
+        button.action-btn:disabled {
+            background-color: #94a3b8 !important;
+            color: #f8fafc !important;
+            cursor: not-allowed;
+            box-shadow: none;
+            opacity: 0.65;
+        }
+
+        #btnChange {
+            background-color: #ea580c;
+            width: auto;
+            min-width: 74px;
+            min-height: 44px;
+        }
+
+        #btnRoll {
+            background-color: #2563eb;
+            flex: 1;
+            min-height: 48px;
+            font-size: 16px;
+        }
+
+        #btnRemove {
+            background-color: #dc2626;
+            flex: 1;
+            min-height: 48px;
+            font-size: 16px;
+        }
+
+        #btnAuto {
+            background-color: #16a34a;
+            min-height: 46px;
+        }
+
+        #btnTheoryToggle {
+            flex: 1.35;
+            background-color: #0d9488;
+            color: #ffffff;
+        }
+
+        #btnTheoryToggle.off {
+            background-color: #e2e8f0;
+            color: #334155;
+            box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.12);
+        }
+
+        #btnReset {
+            flex: 0.85;
+            background-color: #475569;
+        }
+
+        .status-text {
+            font-size: 13.5px;
+            font-weight: 700;
+            color: #475569;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 8px 10px;
+            text-align: center;
+            line-height: 1.35;
+            margin-top: auto;
+        }
+
+        .status-text.error {
+            color: #b91c1c;
+            background: #fef2f2;
+            border-color: #fecaca;
+        }
+
+        #btnFinish {
+            background-color: #7c3aed;
+            min-height: 48px;
+            font-size: 16px;
+        }
+
+        /* 近似結果オーバーレイ */
         #fittingResult {
-            position: absolute; top: 10px; right: 15px;
-            background: rgba(255,255,255,0.95); border: 2px solid #8e44ad;
-            padding: 10px; border-radius: 6px; font-size: 13px;
-            display: none; pointer-events: none; z-index: 100;
+            position: absolute;
+            top: 10px;
+            right: 12px;
+            background: rgba(255, 255, 255, 0.96);
+            border: 2px solid #7c3aed;
+            padding: 8px 12px;
+            border-radius: 10px;
+            font-size: 13px;
+            color: #1e293b;
+            display: none;
+            pointer-events: none;
+            z-index: 100;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+            max-width: calc(100% - 24px);
+        }
+
+        /* =========================================================
+           iPad縦向き・スマホ（max-width: 768px）：3段構成
+           ========================================================= */
+        @media (max-width: 768px) {
+            #app-shell {
+                gap: 8px;
+            }
+
+            #top-panel {
+                flex: 0 0 34%;
+                padding: 8px 10px;
+            }
+
+            #header-row {
+                gap: 6px;
+                padding-bottom: 6px;
+                margin-bottom: 6px;
+            }
+
+            .app-title {
+                font-size: 0.92rem;
+            }
+
+            .mode-btn {
+                min-height: 32px;
+                padding: 4px 8px;
+                font-size: 12.5px;
+            }
+
+            .header-stats {
+                font-size: 0.84rem;
+                gap: 6px;
+            }
+
+            .stat-pill {
+                padding: 3px 9px;
+            }
+
+            #bottom-container {
+                flex: 1 1 66%;
+                flex-direction: column;
+                gap: 8px;
+            }
+
+            #controls-panel {
+                flex: 0 0 auto;
+                width: 100%;
+                padding: 10px;
+                gap: 6px;
+            }
+
+            button.action-btn {
+                min-height: 44px;
+                padding: 8px 10px;
+                font-size: 14px;
+            }
+
+            #btnRoll, #btnRemove, #btnFinish {
+                min-height: 44px;
+                font-size: 14.5px;
+            }
+
+            .status-text {
+                font-size: 12.5px;
+                padding: 6px 8px;
+                margin-top: 0;
+            }
+
+            #graph-panel {
+                flex: 1;
+                min-height: 170px;
+                padding: 6px 8px;
+            }
+
+            #fittingResult {
+                font-size: 11px;
+                padding: 5px 8px;
+            }
         }
     </style>
-    <meta property="og:image" content="https://kaneshigenobutsuri.github.io/Radioactive-Decay-Experiment-with-Dice/ogp-image.png">
-<meta property="og:description" content="サイコロを使って「放射性崩壊（半減期）」の仕組みを直感的に学べるWebシミュレーションです。ブラウザ上でサイコロを振って減少の様子をグラフ化し、近似曲線から半減期を求める実験が手軽に体験できます。">
 </head>
 <body>
-
-    <!-- 1024x768 固定のラッパー。これが画面に合わせて自動縮小される -->
-    <div id="app-wrapper">
-        <div id="top-panel">
+    <div id="app-shell">
+        <!-- 上部：サイコロ実験トレイ -->
+        <section id="top-panel" aria-label="サイコロ実験トレイ">
             <div id="header-row">
-                <h2>原子核 (サイコロ) の状態 <span id="countDisplay" style="float:right;">N = 0</span></h2>
+                <div class="header-left">
+                    <span class="app-title">原子核の状態</span>
+                    <div class="mode-selector" role="group" aria-label="サイコロモード選択">
+                        <button type="button" class="mode-btn active" data-sides="6">6面</button>
+                        <button type="button" class="mode-btn" data-sides="8">8面</button>
+                        <button type="button" class="mode-btn" data-sides="12">12面</button>
+                        <button type="button" class="mode-btn" data-sides="100">100面</button>
+                    </div>
+                </div>
+                <div class="header-stats">
+                    <span class="stat-pill" id="turnDisplay">t = 0</span>
+                    <span class="stat-pill" id="countDisplay">N = 120</span>
+                </div>
             </div>
             <div id="diceContainer"></div>
-        </div>
+        </section>
 
-        <div id="bottom-container">
+        <!-- 下部：操作パネル & グラフ -->
+        <section id="bottom-container">
+            <!-- 左（縦向きは中央）：操作パネル -->
             <div id="controls-panel">
+                <!-- 1. 初期個数入力 + 変更ボタン -->
                 <div class="input-row">
-                    <label>初期個数 (最大500):</label>
-                    <input type="number" id="initialInput" value="120" min="1" max="500">
-                    <button id="btnChange">変更</button>
+                    <label for="initialInput">初期個数</label>
+                    <input type="number" id="initialInput" value="120" min="1" max="500" inputmode="numeric">
+                    <button type="button" class="action-btn" id="btnChange">変更</button>
                 </div>
-                
-                <button id="btnReset">最初から (同じ数でリセット)</button>
-                
-                <div style="height: 1px; background: #eee; margin: 2px 0;"></div>
-                
+
+                <!-- 2. ① 振る + ② 取り除く -->
                 <div class="btn-row">
-                    <button id="btnRoll" disabled>① 振る</button>
-                    <button id="btnRemove" disabled>② 取り除く</button>
+                    <button type="button" class="action-btn" id="btnRoll">① 振る</button>
+                    <button type="button" class="action-btn" id="btnRemove" disabled>② 取り除く</button>
                 </div>
-                <button id="btnAuto10" disabled>10回連続で進める</button>
-                
-                <div style="height: 1px; background: #eee; margin: 2px 0;"></div>
-                <button id="btnFinish" disabled>実験終了</button>
-                <button id="btnFit" disabled>近似曲線を引く</button>
-                
-                <div class="status-text" id="statusMessage">初期値を設定して変更を押してください</div>
+
+                <!-- 3. 連続実行 -->
+                <button type="button" class="action-btn" id="btnAuto">10回連続で進める</button>
+
+                <!-- 4. 理論値グラフON/OFF + リセット -->
+                <div class="btn-row">
+                    <button type="button" class="action-btn off" id="btnTheoryToggle">理論値グラフ: OFF</button>
+                    <button type="button" class="action-btn" id="btnReset">リセット</button>
+                </div>
+
+                <!-- 5. ステータスメッセージ -->
+                <div class="status-text" id="statusMessage">準備完了。サイコロを振ってください。</div>
+
+                <!-- 6. 一番下：実験終了（グラフを引く） -->
+                <button type="button" class="action-btn" id="btnFinish" disabled>実験終了（グラフを引く）</button>
             </div>
 
+            <!-- 右（縦向きは下部）：グラフエリア -->
             <div id="graph-panel">
                 <div id="fittingResult"></div>
                 <div id="chartWrapper">
                     <canvas id="decayChart"></canvas>
                 </div>
             </div>
-        </div>
+        </section>
     </div>
 
     <script>
-        // ==========================================
-        // 自動スケール（縮小）処理
-        // ==========================================
-        function resizeToFit() {
-            const wrapper = document.getElementById('app-wrapper');
-            const targetWidth = 1024;
-            const targetHeight = 768;
-            const windowWidth = window.innerWidth;
-            const windowHeight = window.innerHeight;
+        'use strict';
 
-            // X方向とY方向の縮小率のうち、小さい方を採用（1.0倍を上限とする）
-            const scale = Math.min(windowWidth / targetWidth, windowHeight / targetHeight, 1.0);
-            
-            wrapper.style.transform = `scale(${scale})`;
-        }
-
-        window.addEventListener('resize', resizeToFit);
-        // 初期化時に実行
-        resizeToFit();
-
-        // ==========================================
-        // サイコロ・シミュレーションのロジック
-        // ==========================================
+        // =========================================================
+        // 定数・モード定義
+        // =========================================================
         const MAX_DICE = 500;
-        const FIXED_X_MAX = 30;
+        const DICE_MODES = {
+            6:   { sides: 6,   defaultXMax: 30,  autoStep: 10, name: '6面ダイス (1/6)' },
+            8:   { sides: 8,   defaultXMax: 40,  autoStep: 10, name: '8面ダイス (1/8)' },
+            12:  { sides: 12,  defaultXMax: 60,  autoStep: 10, name: '12面ダイス (1/12)' },
+            100: { sides: 100, defaultXMax: 150, autoStep: 10, name: '100面ダイス (1/100)' }
+        };
 
+        // =========================================================
+        // アプリケーション状態
+        // =========================================================
+        let currentSides = 6;
         let initialCount = 120;
-        let currentCount = 0;
+        let currentCount = 120;
         let turn = 0;
         let historyData = [];
         let diceElements = [];
-        let chart;
-        let animationFrameId;
+        let showTheory = false;
+        let isFitted = false;
+        let fittedB = null;
+        let isRolling = false;
+        let awaitingRemove = false;
 
-        // DOM Elements
+        let chart = null;
+        let rollAnimId = null;
+        let resizeRafId = null;
+
+        // =========================================================
+        // DOM要素
+        // =========================================================
         const diceContainer = document.getElementById('diceContainer');
         const statusMessage = document.getElementById('statusMessage');
         const countDisplay = document.getElementById('countDisplay');
+        const turnDisplay = document.getElementById('turnDisplay');
+        const initialInput = document.getElementById('initialInput');
         const btnChange = document.getElementById('btnChange');
-        const btnReset = document.getElementById('btnReset');
         const btnRoll = document.getElementById('btnRoll');
         const btnRemove = document.getElementById('btnRemove');
-        const btnAuto10 = document.getElementById('btnAuto10');
+        const btnAuto = document.getElementById('btnAuto');
+        const btnTheoryToggle = document.getElementById('btnTheoryToggle');
+        const btnReset = document.getElementById('btnReset');
         const btnFinish = document.getElementById('btnFinish');
-        const btnFit = document.getElementById('btnFit');
         const fittingResult = document.getElementById('fittingResult');
-        const initialInput = document.getElementById('initialInput');
+        const modeButtons = document.querySelectorAll('.mode-btn');
 
-        window.onload = function() {
+        // =========================================================
+        // 初期化
+        // =========================================================
+        window.addEventListener('load', () => {
             initChart();
             applyInitialCount(120);
-        };
 
-        btnChange.onclick = () => {
-            let val = parseInt(initialInput.value);
-            if(isNaN(val) || val < 1) val = 1;
-            if(val > MAX_DICE) val = MAX_DICE;
-            initialInput.value = val;
-            applyInitialCount(val);
-        };
-
-        btnReset.onclick = () => {
-            applyInitialCount(initialCount);
-        };
-        
-        btnRoll.onclick = startRollAnimation;
-        btnRemove.onclick = removeDecayed;
-        btnAuto10.onclick = runAuto10;
-        btnFinish.onclick = finishExperiment;
-        btnFit.onclick = drawFittingCurve;
-        
-        initialInput.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') btnChange.click();
+            // ResizeObserver と window.resize の両方でサイコロサイズを最適化
+            if (typeof ResizeObserver !== 'undefined') {
+                const observer = new ResizeObserver(() => scheduleDiceResize());
+                observer.observe(diceContainer);
+            }
+            window.addEventListener('resize', scheduleDiceResize);
         });
 
-        // --- レイアウト調整（内部コンテナ1024x768に基づく計算） ---
-        function adjustDiceSize() {
-            if (currentCount <= 0) return;
-            const cw = diceContainer.clientWidth;
-            const ch = diceContainer.clientHeight;
-            if(cw === 0 || ch === 0) return;
-
-            const area = cw * ch;
-            const count = initialCount; 
-            
-            let maxAreaPerDice = area / count;
-            let side = Math.floor(Math.sqrt(maxAreaPerDice));
-
-            side = side - 4; // 余白確保
-
-            if (side > 50) side = 50; 
-            if (side < 12) side = 12;
-
-            const gap = Math.max(2, Math.floor(side / 8));
-            const fontSize = Math.floor(side * 0.55);
-
-            document.documentElement.style.setProperty('--dice-size', `${side}px`);
-            document.documentElement.style.setProperty('--dice-font', `${fontSize}px`);
-            document.documentElement.style.setProperty('--dice-gap', `${gap}px`);
+        function scheduleDiceResize() {
+            if (resizeRafId !== null) cancelAnimationFrame(resizeRafId);
+            resizeRafId = requestAnimationFrame(() => {
+                resizeRafId = null;
+                adjustDiceSize();
+            });
         }
 
-        // --- 実験ロジック ---
+        // アニメーションを安全に停止する共通関数
+        function stopRollAnimation() {
+            if (rollAnimId !== null) {
+                cancelAnimationFrame(rollAnimId);
+                rollAnimId = null;
+            }
+            isRolling = false;
+        }
+
+        function setStatus(text, isError = false) {
+            statusMessage.textContent = text;
+            statusMessage.classList.toggle('error', isError);
+        }
+
+        // =========================================================
+        // イベントリスナー
+        // =========================================================
+        modeButtons.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const sides = parseInt(btn.dataset.sides, 10);
+                if (sides === currentSides) return;
+                switchDiceMode(sides);
+            });
+        });
+
+        btnChange.addEventListener('click', () => {
+            let val = parseInt(initialInput.value, 10);
+            if (isNaN(val) || val < 1) val = 1;
+            if (val > MAX_DICE) val = MAX_DICE;
+            initialInput.value = val;
+            applyInitialCount(val);
+        });
+
+        initialInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                initialInput.blur();
+                btnChange.click();
+            }
+        });
+
+        btnRoll.addEventListener('click', startSingleRoll);
+        btnRemove.addEventListener('click', removeDecayed);
+        btnAuto.addEventListener('click', () => runAutoInstant(DICE_MODES[currentSides].autoStep));
+
+        btnTheoryToggle.addEventListener('click', () => {
+            showTheory = !showTheory;
+            updateTheoryCurve();
+        });
+
+        btnReset.addEventListener('click', () => {
+            applyInitialCount(initialCount);
+        });
+
+        btnFinish.addEventListener('click', finishExperiment);
+
+        // =========================================================
+        // モード切替・初期化・サイコロ生成・レイアウト最適化
+        // =========================================================
+        function switchDiceMode(sides) {
+            stopRollAnimation();
+            currentSides = sides;
+
+            modeButtons.forEach((btn) => {
+                const btnSides = parseInt(btn.dataset.sides, 10);
+                btn.classList.toggle('active', btnSides === currentSides);
+            });
+
+            btnAuto.textContent = `${DICE_MODES[currentSides].autoStep}回連続で進める`;
+            applyInitialCount(initialCount);
+        }
 
         function applyInitialCount(val) {
+            stopRollAnimation();
             initialCount = val;
             currentCount = val;
+            turn = 0;
+            isFitted = false;
+            fittedB = null;
+            awaitingRemove = false;
 
-            const yMaxBuffer = Math.ceil(initialCount * 1.1);
-            chart.options.scales.y.max = yMaxBuffer;
-            
             fittingResult.style.display = 'none';
-            btnFinish.style.display = 'block';
-            btnFinish.disabled = true;
-            btnFit.style.display = 'none';
-            btnFit.disabled = true;
-            chart.data.datasets[1].data = [];
 
-            // 理論値 (確率 1/6 で崩壊、すなわち 5/6 が残る) の曲線を計算
-            const theoreticalData = [];
-            for (let t = 0; t <= FIXED_X_MAX; t += 0.5) {
-                const y = initialCount * Math.pow(5/6, t);
-                theoreticalData.push({x: t, y: y});
+            if (chart) {
+                chart.options.scales.x.max = DICE_MODES[currentSides].defaultXMax;
+                chart.options.scales.y.max = Math.ceil(initialCount * 1.1);
+                chart.data.datasets[1].data = [];
             }
-            chart.data.datasets[2].data = theoreticalData;
 
             generateDice(initialCount);
         }
 
         function generateDice(count) {
-            turn = 0;
-            historyData = [{x: 0, y: count}];
+            historyData = [{ x: 0, y: count }];
             diceElements = [];
-
             diceContainer.innerHTML = '';
+
             const fragment = document.createDocumentFragment();
-            for(let i=0; i<count; i++) {
+            for (let i = 0; i < count; i++) {
                 const d = document.createElement('div');
-                d.className = 'dice';
-                d.innerText = '?';
+                d.className = `dice mode-${currentSides}`;
+                d.textContent = '?';
                 fragment.appendChild(d);
-                diceElements.push({ el: d, value: 0, isDecayed: false });
+                diceElements.push({
+                    el: d,
+                    value: 0,
+                    isDecayed: false,
+                    pendingDecay: false
+                });
             }
             diceContainer.appendChild(fragment);
 
-            // 生成後にサイズを再計算
             adjustDiceSize();
-
-            statusMessage.innerText = `準備完了 (N=${count})`;
-            countDisplay.innerText = `N = ${count}`;
-            
+            updateHeaderStats();
             updateChartData();
-            
-            btnReset.disabled = false;
-            btnRoll.disabled = false;
-            btnAuto10.disabled = false;
-            btnFinish.disabled = true;
+            syncButtonStates();
+            setStatus(`準備完了（${DICE_MODES[currentSides].name} / N=${count}）。サイコロを振ってください。`);
         }
 
-        function startRollAnimation() {
-            if(currentCount <= 0) return;
-            setControlsDisabled(true);
-            statusMessage.innerText = "サイコロを振っています...";
+        function adjustDiceSize() {
+            const count = initialCount;
+            if (count <= 0) return;
+
+            const cw = diceContainer.clientWidth - 8;
+            const ch = diceContainer.clientHeight - 8;
+            if (cw <= 0 || ch <= 0) return;
+
+            let bestCols = 1;
+            let bestSize = 8;
+            let bestGap = 2;
+
+            for (let cols = 1; cols <= count; cols++) {
+                const rows = Math.ceil(count / cols);
+                const estGap = cols > 20 || rows > 12 ? 2 : 4;
+                const cellW = Math.floor((cw - estGap * (cols - 1)) / cols);
+                const cellH = Math.floor((ch - estGap * (rows - 1)) / rows);
+                const size = Math.min(cellW, cellH);
+
+                if (size > bestSize) {
+                    bestSize = size;
+                    bestCols = cols;
+                    bestGap = estGap;
+                }
+            }
+
+            const finalSize = Math.max(8, Math.min(56, bestSize));
+            const finalGap = finalSize <= 18 ? 2 : bestGap;
+            const finalFont = Math.max(8, Math.floor(finalSize * 0.5));
+
+            document.documentElement.style.setProperty('--dice-cols', String(bestCols));
+            document.documentElement.style.setProperty('--dice-size', `${finalSize}px`);
+            document.documentElement.style.setProperty('--dice-gap', `${finalGap}px`);
+            document.documentElement.style.setProperty('--dice-font', `${finalFont}px`);
+        }
+
+        function updateHeaderStats() {
+            turnDisplay.textContent = `t = ${turn}`;
+            countDisplay.textContent = `N = ${currentCount}`;
+        }
+
+        function syncButtonStates() {
+            btnRoll.disabled = isRolling || awaitingRemove || currentCount <= 0;
+            btnRemove.disabled = isRolling || !awaitingRemove;
+            btnAuto.disabled = isRolling || awaitingRemove || currentCount <= 0;
+            btnFinish.disabled = isRolling || awaitingRemove || historyData.length < 3;
+            btnChange.disabled = isRolling;
+            btnReset.disabled = isRolling;
+            initialInput.disabled = isRolling;
+            modeButtons.forEach((btn) => {
+                btn.disabled = isRolling;
+            });
+        }
+
+        // =========================================================
+        // ① 振る（手動1回：揺れあり） / 10回連続（揺れなし静止） / ② 取り除く
+        // =========================================================
+        function startSingleRoll() {
+            if (currentCount <= 0 || isRolling || awaitingRemove) return;
+
+            isRolling = true;
+            syncButtonStates();
+            setStatus('サイコロを振っています...');
+
+            diceElements.forEach((d) => {
+                if (!d.isDecayed) {
+                    if (currentSides === 6) d.el.textContent = '';
+                    d.el.classList.remove('is-one');
+                    d.el.classList.add('rolling');
+                }
+            });
 
             let startTime = null;
-            const duration = 500; 
+            let lastSwap = 0;
+            const duration = 400;
 
             function loop(timestamp) {
-                if (!startTime) startTime = timestamp;
+                if (!isRolling) return;
+                if (startTime === null) startTime = timestamp;
                 const progress = timestamp - startTime;
-                diceElements.forEach(d => {
-                    if(!d.isDecayed) {
-                        d.el.innerText = Math.floor(Math.random() * 6) + 1;
-                        d.el.classList.remove('is-one');
-                    }
-                });
-                if (progress < duration) animationFrameId = requestAnimationFrame(loop);
-                else finalizeRoll();
+
+                if (timestamp - lastSwap > 60) {
+                    lastSwap = timestamp;
+                    diceElements.forEach((d) => {
+                        if (!d.isDecayed) {
+                            const r = Math.floor(Math.random() * currentSides) + 1;
+                            if (currentSides === 6) {
+                                d.el.dataset.val = String(r);
+                            } else {
+                                d.el.textContent = String(r);
+                            }
+                        }
+                    });
+                }
+
+                if (progress < duration) {
+                    rollAnimId = requestAnimationFrame(loop);
+                } else {
+                    rollAnimId = null;
+                    finalizeSingleRoll();
+                }
             }
-            animationFrameId = requestAnimationFrame(loop);
+
+            rollAnimId = requestAnimationFrame(loop);
         }
 
-        function finalizeRoll() {
+        function finalizeSingleRoll() {
+            isRolling = false;
+            awaitingRemove = true;
+
             let onesCount = 0;
-            diceElements.forEach(d => {
-                if(!d.isDecayed) {
-                    const finalVal = Math.floor(Math.random() * 6) + 1;
-                    d.value = finalVal;
-                    d.el.innerText = finalVal;
-                    if(finalVal === 1) {
+            diceElements.forEach((d) => {
+                d.pendingDecay = false;
+                if (!d.isDecayed) {
+                    const rolled = Math.floor(Math.random() * currentSides) + 1;
+                    d.value = rolled;
+                    d.el.classList.remove('rolling');
+
+                    if (currentSides === 6) {
+                        d.el.textContent = '';
+                        d.el.dataset.val = String(rolled);
+                    } else {
+                        delete d.el.dataset.val;
+                        d.el.textContent = String(rolled);
+                    }
+
+                    if (rolled === 1) {
+                        d.pendingDecay = true;
                         d.el.classList.add('is-one');
                         onesCount++;
+                    } else {
+                        d.el.classList.remove('is-one');
                     }
                 }
             });
-            statusMessage.innerText = `「1」が ${onesCount} 個出ました。取り除いてください。`;
-            btnRemove.disabled = false;
-            btnRoll.disabled = true; 
-            btnAuto10.disabled = true; 
-            btnFinish.disabled = true; 
+
+            syncButtonStates();
+            setStatus(`「1」が ${onesCount} 個出ました。「② 取り除く」を押してください。`);
+        }
+
+        // 10回連続で進める（揺れなし：最初の9回を即座に処理＆グラフ反映し、10回目の出目で静止）
+        function runAutoInstant(totalSteps) {
+            if (currentCount <= 0 || isRolling || awaitingRemove) return;
+
+            const instantSteps = Math.max(0, totalSteps - 1);
+            let executedInstant = 0;
+
+            // 1. 最初の9回分を即座に崩壊処理してグラフへ反映
+            for (let k = 0; k < instantSteps; k++) {
+                if (currentCount <= 0) break;
+
+                let removedThisTurn = 0;
+                diceElements.forEach((d) => {
+                    if (!d.isDecayed) {
+                        const rolled = Math.floor(Math.random() * currentSides) + 1;
+                        if (rolled === 1) {
+                            d.isDecayed = true;
+                            d.pendingDecay = false;
+                            d.el.classList.remove('is-one', 'rolling');
+                            d.el.classList.add('decayed');
+                            removedThisTurn++;
+                        }
+                    }
+                });
+
+                turn++;
+                executedInstant++;
+                currentCount -= removedThisTurn;
+                historyData.push({ x: turn, y: currentCount });
+            }
+
+            // 9回の途中で残り0個になった場合は、その時点で停止してグラフ更新
+            if (currentCount <= 0) {
+                awaitingRemove = false;
+                updateHeaderStats();
+                updateChartData();
+                syncButtonStates();
+                setStatus(`${executedInstant}回目ですべての原子核が崩壊しました。「実験終了（グラフを引く）」で半減期を計算できます。`);
+                return;
+            }
+
+            // 9回分の経過をヘッダーとグラフに即座に反映
+            updateHeaderStats();
+            updateChartData();
+
+            // 2. 10回目の出目を揺れなしで確定表示し、ユーザーの「② 取り除く」操作を待つ
+            awaitingRemove = true;
+            let onesOnLastTurn = 0;
+
+            diceElements.forEach((d) => {
+                d.pendingDecay = false;
+                if (!d.isDecayed) {
+                    const rolled = Math.floor(Math.random() * currentSides) + 1;
+                    d.value = rolled;
+                    d.el.classList.remove('rolling');
+
+                    if (currentSides === 6) {
+                        d.el.textContent = '';
+                        d.el.dataset.val = String(rolled);
+                    } else {
+                        delete d.el.dataset.val;
+                        d.el.textContent = String(rolled);
+                    }
+
+                    if (rolled === 1) {
+                        d.pendingDecay = true;
+                        d.el.classList.add('is-one');
+                        onesOnLastTurn++;
+                    } else {
+                        d.el.classList.remove('is-one');
+                    }
+                }
+            });
+
+            const nextTurn = turn + 1;
+
+            syncButtonStates();
+            setStatus(`${executedInstant}回進め、${nextTurn}回目の出目で静止しました。「1」が ${onesOnLastTurn} 個あります。「② 取り除く」を押してください。`);
         }
 
         function removeDecayed() {
+            if (!awaitingRemove) return;
+
             let removed = 0;
-            diceElements.forEach(d => {
-                if(!d.isDecayed && d.value === 1) {
+            diceElements.forEach((d) => {
+                if (!d.isDecayed && d.pendingDecay) {
                     d.isDecayed = true;
+                    d.pendingDecay = false;
                     d.el.classList.remove('is-one');
                     d.el.classList.add('decayed');
                     removed++;
                 }
             });
+
+            awaitingRemove = false;
             turn++;
             currentCount -= removed;
-            countDisplay.innerText = `N = ${currentCount}`;
-            historyData.push({x: turn, y: currentCount});
-            updateChartData();
-            btnRemove.disabled = true;
-            checkCompletion();
-        }
+            historyData.push({ x: turn, y: currentCount });
 
-        function runAuto10() {
-            if(currentCount <= 0) return;
-            setControlsDisabled(true);
-            const loops = 10;
-            for(let k=0; k<loops; k++) {
-                if(currentCount <= 0) break;
-                let removed = 0;
-                diceElements.forEach(d => {
-                    if(!d.isDecayed && Math.random() < 1/6) {
-                        d.isDecayed = true;
-                        d.el.classList.add('decayed');
-                        removed++;
-                    }
-                });
-                turn++;
-                currentCount -= removed;
-                historyData.push({x: turn, y: currentCount});
-            }
-            countDisplay.innerText = `N = ${currentCount}`;
-            diceElements.forEach(d => {
-                if(!d.isDecayed) { d.el.innerText = '?'; d.el.classList.remove('is-one'); }
-            });
+            updateHeaderStats();
             updateChartData();
-            statusMessage.innerText = "10回進めました。";
-            checkCompletion();
-        }
+            syncButtonStates();
 
-        function checkCompletion() {
-            if(historyData.length >= 3) btnFinish.disabled = false;
-            
-            if(currentCount > 0) {
-                btnRoll.disabled = false;
-                btnAuto10.disabled = false;
-                btnReset.disabled = false;
-                btnChange.disabled = false;
-                if(statusMessage.innerText !== "10回進めました。") statusMessage.innerText = `残り ${currentCount} 個。`;
+            if (currentCount > 0) {
+                setStatus(`残り ${currentCount} 個。次は ${turn + 1} 回目です。`);
             } else {
-                statusMessage.innerText = "実験終了可能。";
-                btnRoll.disabled = true;
-                btnRemove.disabled = true;
-                btnAuto10.disabled = true;
-                btnReset.disabled = false;
+                setStatus('すべての原子核が崩壊しました。「実験終了（グラフを引く）」で半減期を計算できます。');
             }
         }
 
-        function setControlsDisabled(disabled) {
-            btnChange.disabled = disabled;
-            btnReset.disabled = disabled;
-            btnRoll.disabled = disabled;
-            btnRemove.disabled = disabled;
-            btnAuto10.disabled = disabled;
-            btnFinish.disabled = disabled;
-        }
-
-        function finishExperiment() {
-            setControlsDisabled(true);
-            btnFinish.style.display = 'none';
-            btnFit.style.display = 'block';
-            btnFit.disabled = false;
-            statusMessage.innerText = "実験終了。近似曲線を引いて半減期を求めましょう。";
-        }
-
-        function drawFittingCurve() {
-            if(historyData.length < 2) return;
-            const N0 = historyData[0].y;
-            const lnN0 = Math.log(N0);
-            
-            let sumXY = 0;
-            let sumXX = 0;
-            
-            historyData.forEach(d => {
-                if(d.y > 0) {
-                    const t = d.x;
-                    const lnN = Math.log(d.y);
-                    const Y = lnN - lnN0;
-                    const X = t;
-                    sumXY += X * Y;
-                    sumXX += X * X;
-                }
-            });
-
-            if(sumXX === 0) return;
-
-            const B = sumXY / sumXX;
-            const T = Math.log(0.5) / B;
-
-            const fitData = [];
-            for(let t = 0; t <= FIXED_X_MAX; t += 0.5) {
-                const y = N0 * Math.exp(B * t);
-                fitData.push({x: t, y: y});
-            }
-
-            chart.data.datasets[1].data = fitData;
-            chart.update();
-
-            fittingResult.style.display = 'block';
-            const t_fixed = T.toFixed(2);
-            
-            const formulaStr = `
-                \\text{フィッティング結果 (初期値固定):} \\\\
-                N = ${N0} \\times \\left(\\frac{1}{2}\\right)^{\\frac{t}{${t_fixed}}} \\\\
-                (半減期 T \\approx ${t_fixed} \\text{回})
-            `;
-            
-            katex.render(formulaStr, fittingResult, { throwOnError: false });
-            statusMessage.innerText = `フィッティング完了。半減期は約 ${t_fixed} 回です。`;
-            
-            btnChange.disabled = false;
-            btnReset.disabled = false;
-            btnFit.disabled = true;
-        }
-
+        // =========================================================
+        // グラフ描画・理論値・近似曲線・半減期計算
+        // =========================================================
         function initChart() {
             const ctx = document.getElementById('decayChart').getContext('2d');
             chart = new Chart(ctx, {
                 data: {
                     datasets: [
-                        { 
-                            type: 'scatter', 
-                            label: '実験値 N', 
-                            data: [], 
-                            backgroundColor: '#e74c3c', 
+                        {
+                            type: 'scatter',
+                            label: '実験値 N',
+                            data: [],
+                            backgroundColor: '#dc2626',
                             pointRadius: 4,
-                            clip: false
+                            clip: false,
+                            order: 1
                         },
-                        { 
-                            type: 'line', 
-                            label: '近似曲線', 
-                            data: [], 
-                            borderColor: '#8e44ad', 
-                            borderWidth: 2, 
-                            pointRadius: 0, 
-                            fill: false, 
-                            tension: 0.4 
+                        {
+                            type: 'line',
+                            label: '近似曲線',
+                            data: [],
+                            borderColor: '#7c3aed',
+                            borderWidth: 2.5,
+                            pointRadius: 0,
+                            fill: false,
+                            tension: 0.25,
+                            order: 2
                         },
-                        { 
-                            type: 'line', 
-                            label: '理論値 (p=1/6)', 
-                            data: [], 
-                            borderColor: '#27ae60', 
-                            borderWidth: 2, 
-                            borderDash: [5, 5], /* 点線の設定 */
-                            pointRadius: 0, 
-                            fill: false, 
-                            tension: 0.4 
+                        {
+                            type: 'line',
+                            label: '理論値',
+                            data: [],
+                            borderColor: '#0d9488',
+                            borderWidth: 2.5,
+                            borderDash: [6, 4],
+                            pointRadius: 0,
+                            fill: false,
+                            tension: 0.25,
+                            hidden: true,
+                            order: 3
                         }
                     ]
                 },
                 options: {
-                    responsive: true, maintainAspectRatio: false,
+                    responsive: true,
+                    maintainAspectRatio: false,
                     scales: {
-                        x: { type: 'linear', position: 'bottom', title: {display:true, text:'回数 (t)'}, min: 0, max: FIXED_X_MAX, ticks: {stepSize: 1} },
-                        y: { 
-                            title: {display:true, text:'個数 (N)'}, 
-                            min: 0, 
-                            max: 120
+                        x: {
+                            type: 'linear',
+                            position: 'bottom',
+                            title: {
+                                display: true,
+                                text: '回数 (t)',
+                                font: { size: 13, weight: 'bold' }
+                            },
+                            min: 0,
+                            max: DICE_MODES[currentSides].defaultXMax,
+                            ticks: { maxTicksLimit: 10 }
+                        },
+                        y: {
+                            title: {
+                                display: true,
+                                text: '個数 (N)',
+                                font: { size: 13, weight: 'bold' }
+                            },
+                            min: 0,
+                            max: 132
                         }
                     },
-                    plugins: { legend: { display: true } },
+                    plugins: {
+                        legend: {
+                            display: true,
+                            position: 'top',
+                            labels: {
+                                boxWidth: 20,
+                                font: { size: 12, weight: 'bold' }
+                            }
+                        }
+                    },
                     animation: false
                 }
             });
         }
 
-        function updateChartData() {
-            chart.data.datasets[0].data = historyData;
+        function generateTheoryData(maxX) {
+            const data = [];
+            const base = 1 - 1 / currentSides;
+            const steps = 100;
+            const dt = maxX / steps;
+
+            for (let i = 0; i <= steps; i++) {
+                const t = i * dt;
+                const y = initialCount * Math.pow(base, t);
+                data.push({ x: t, y: y });
+            }
+            return data;
+        }
+
+        function generateFitData(maxX) {
+            if (!isFitted || fittedB === null || !Number.isFinite(fittedB)) return [];
+            const N0 = historyData[0].y;
+            const data = [];
+            const steps = 100;
+            const dt = maxX / steps;
+
+            for (let i = 0; i <= steps; i++) {
+                const t = i * dt;
+                const y = N0 * Math.exp(fittedB * t);
+                data.push({ x: t, y: y });
+            }
+            return data;
+        }
+
+        // 理論値グラフON/OFF専用の更新関数
+        function updateTheoryCurve() {
+            btnTheoryToggle.textContent = showTheory ? '理論値グラフ: ON' : '理論値グラフ: OFF';
+            btnTheoryToggle.classList.toggle('off', !showTheory);
+
+            if (!chart) return;
+
+            const currentMaxX = chart.options.scales.x.max || DICE_MODES[currentSides].defaultXMax;
+            if (showTheory) {
+                chart.data.datasets[2].data = generateTheoryData(currentMaxX);
+                chart.data.datasets[2].hidden = false;
+            } else {
+                chart.data.datasets[2].data = [];
+                chart.data.datasets[2].hidden = true;
+            }
             chart.update();
+        }
+
+        function updateChartData() {
+            if (!chart) return;
+
+            const cfg = DICE_MODES[currentSides];
+            const step = cfg.autoStep;
+            const targetMaxX = Math.max(cfg.defaultXMax, Math.ceil((turn + 1) / step) * step);
+
+            chart.options.scales.x.max = targetMaxX;
+            chart.data.datasets[0].data = historyData;
+
+            if (isFitted) {
+                chart.data.datasets[1].data = generateFitData(targetMaxX);
+            }
+
+            // 理論値グラフがONなら新しいX軸範囲に合わせて追従
+            updateTheoryCurve();
+        }
+
+        function finishExperiment() {
+            if (historyData.length < 2) {
+                setStatus('データが不足しています。もう少しサイコロを振ってください。', true);
+                return;
+            }
+
+            const N0 = historyData[0].y;
+            if (N0 <= 0) {
+                setStatus('初期個数が不正なため計算できません。', true);
+                return;
+            }
+
+            const lnN0 = Math.log(N0);
+            let sumXY = 0;
+            let sumXX = 0;
+            let validPoints = 0;
+
+            historyData.forEach((d) => {
+                if (d.x > 0 && d.y > 0) {
+                    const Y = Math.log(d.y) - lnN0;
+                    sumXY += d.x * Y;
+                    sumXX += d.x * d.x;
+                    validPoints++;
+                }
+            });
+
+            if (validPoints === 0 || sumXX === 0) {
+                setStatus('有効なデータ点が不足しているため近似計算できません。', true);
+                return;
+            }
+
+            const B = sumXY / sumXX;
+
+            // まだ1つも崩壊していない（B >= 0）または計算結果が異常な場合のガード
+            if (!Number.isFinite(B) || B >= -1e-9) {
+                setStatus('まだ崩壊数が0のため半減期を計算できません。もう少し進めてください。', true);
+                return;
+            }
+
+            const T_exp = Math.log(0.5) / B;
+            const T_theory = Math.log(0.5) / Math.log(1 - 1 / currentSides);
+
+            if (!Number.isFinite(T_exp) || T_exp <= 0) {
+                setStatus('半減期の計算結果が不正です。実験をやり直してください。', true);
+                return;
+            }
+
+            fittedB = B;
+            isFitted = true;
+
+            const currentMaxX = chart.options.scales.x.max || DICE_MODES[currentSides].defaultXMax;
+            chart.data.datasets[1].data = generateFitData(currentMaxX);
+            chart.update();
+
+            const tExpStr = T_exp.toFixed(2);
+            const tTheoryStr = T_theory.toFixed(2);
+            const fallbackText = `N = ${N0} × (1/2)^(t/${tExpStr}) ｜ 実験半減期: ${tExpStr}回 / 理論半減期: ${tTheoryStr}回`;
+
+            fittingResult.style.display = 'block';
+            try {
+                if (window.katex && typeof window.katex.render === 'function') {
+                    const formulaStr = `
+                        N = ${N0}\\left(\\frac{1}{2}\\right)^{t/${tExpStr}} \\\\
+                        T_{\\text{実験}} \\approx ${tExpStr}\\text{ 回},\\quad
+                        T_{\\text{理論}} \\approx ${tTheoryStr}\\text{ 回}
+                    `;
+                    window.katex.render(formulaStr, fittingResult, { throwOnError: false });
+                } else {
+                    fittingResult.textContent = fallbackText;
+                }
+            } catch (err) {
+                fittingResult.textContent = fallbackText;
+            }
+
+            setStatus(`近似完了：実験半減期 ${tExpStr} 回（理論値 ${tTheoryStr} 回）`);
+            syncButtonStates();
         }
     </script>
 </body>
